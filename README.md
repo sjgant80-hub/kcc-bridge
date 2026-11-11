@@ -103,4 +103,4 @@ MIT. Fork freely.
 
 ## Built by
 
-Simon Gant · prime 1327 · part of the AI Native Solutions estate · ◊·κ=1
+Simon Gant · part of the AI Native Solutions estate
