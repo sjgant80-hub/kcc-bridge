@@ -49,16 +49,45 @@ test('initialize advertises the MCP handshake and server identity', async () => 
   const { body } = await rpc({ jsonrpc: '2.0', id: 42, method: 'initialize' });
   assert.equal(body.jsonrpc, '2.0');
   assert.equal(body.id, 42);
-  assert.equal(body.result.protocolVersion, '2024-11-05');
+  assert.equal(body.result.protocolVersion, '2025-06-18', 'no version asked for: the default');
   assert.equal(body.result.serverInfo.name, 'kcc-bridge');
-  assert.equal(body.result.serverInfo.version, '1.1.0');
+  assert.equal(body.result.serverInfo.version, '1.2.0');
+  assert.match(body.result.serverInfo.title, /verify it yourself/);
+  assert.match(body.result.instructions, /verify_claim/);
   assert.deepEqual(body.result.capabilities, { tools: {} });
+  for (const v of ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']) {
+    const r = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: v } });
+    assert.equal(r.body.result.protocolVersion, v, 'a known version is answered in kind: ' + v);
+  }
+  const odd = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '1999-01-01' } });
+  assert.equal(odd.body.result.protocolVersion, '2025-06-18', 'an unknown version gets the default');
 });
 
-test('tools/list returns all twelve tool descriptors with schemas', async () => {
+test('a notification gets 202 and no body, alone or in a batch; GET /mcp is 405; POST /mcp works', async () => {
+  const one = await worker.fetch(new Request('http://bridge.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }));
+  assert.equal(one.status, 202);
+  assert.equal(await one.text(), '');
+  const batch = await worker.fetch(new Request('http://bridge.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify([{ jsonrpc: '2.0', method: 'notifications/initialized' }]) }));
+  assert.equal(batch.status, 202);
+  const mixed = await worker.fetch(new Request('http://bridge.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify([{ jsonrpc: '2.0', method: 'notifications/initialized' }, { jsonrpc: '2.0', id: 9, method: 'ping' }]) }));
+  assert.deepEqual(await mixed.json(), [{ jsonrpc: '2.0', id: 9, result: {} }]);
+  const g = await worker.fetch(new Request('http://bridge.test/mcp'));
+  assert.equal(g.status, 405);
+  assert.match(g.headers.get('allow'), /POST/);
+  const viaMcp = await worker.fetch(new Request('http://bridge.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list' }) }));
+  assert.equal((await viaMcp.json()).result.tools[0].name, 'about');
+  const elsewhere = await worker.fetch(new Request('http://bridge.test/other', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
+  assert.equal(elsewhere.status, 404, 'JSON-RPC is served on / and /mcp only');
+  const junk = await rpc(null);
+  assert.equal(junk.body.error.code, -32600);
+});
+
+test('tools/list returns the seven verifier tools first, then the twelve estate tools, with schemas', async () => {
   const { body } = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   const tools = body.result.tools;
-  assert.equal(tools.length, 12);
+  assert.equal(tools.length, 19);
+  assert.deepEqual(tools.slice(0, 7).map(t => t.name), ['about', 'list_claims', 'verify_claim', 'list_offers', 'list_failures', 'list_security_tools', 'how_to_engage']);
+  assert.deepEqual(tools[2].inputSchema.required, ['id']);
   const names = tools.map(t => t.name);
   for (const expected of ['list_seeds', 'get_hook_config', 'prepare_bid_template', 'get_canonical_recommendations']) {
     assert.ok(names.includes(expected), 'missing tool ' + expected);
@@ -66,7 +95,7 @@ test('tools/list returns all twelve tool descriptors with schemas', async () => 
   // every descriptor carries a JSON-schema for its arguments
   assert.ok(tools.every(t => t.inputSchema && t.inputSchema.type === 'object'));
   // names are unique
-  assert.equal(new Set(names).size, 12);
+  assert.equal(new Set(names).size, 19);
 });
 
 test('ping returns an empty result object', async () => {
@@ -230,14 +259,15 @@ test('get_canonical_recommendations without a category returns the full catalogu
 // ---------------------------------------------------------------------------
 // HTTP surface: convenience routes, discovery, CORS
 // ---------------------------------------------------------------------------
-test('GET /tools and GET /mcp.json expose the same twelve-tool manifest', async () => {
+test('GET /tools and GET /mcp.json expose the same nineteen-tool manifest', async () => {
   const tools = await get('/tools');
-  assert.equal(tools.body.tools.length, 12);
+  assert.equal(tools.body.tools.length, 19);
   const mcp = await get('/mcp.json');
   assert.equal(mcp.body.name, 'kcc-bridge');
-  assert.equal(mcp.body.protocol, 'mcp/2024-11-05');
-  assert.equal(mcp.body.transport, 'http');
-  assert.equal(mcp.body.tools.length, 12);
+  assert.equal(mcp.body.protocol, 'mcp/2025-06-18');
+  assert.equal(mcp.body.transport, 'streamable-http');
+  assert.equal(mcp.body.endpoint, 'http://bridge.test/mcp');
+  assert.equal(mcp.body.tools.length, 19);
 });
 
 test('GET / serves the discovery page reflecting the live tool count', async () => {
@@ -245,7 +275,9 @@ test('GET / serves the discovery page reflecting the live tool count', async () 
   assert.equal(status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
   assert.ok(body.includes('KCC Bridge'));
-  assert.ok(body.includes('Tools (12)')); // the count is templated from TOOLS.length
+  assert.ok(body.includes('Tools (19)')); // the count is templated from ALL_TOOLS.length
+  assert.ok(body.includes('Ask AI Native Solutions, and check every answer') && body.includes('/mcp'));
+  assert.ok(!/[◊κφ]|prime 1327/.test(body), 'no internal shorthand on the public page');
 });
 
 test('an unknown convenience tool route returns 404', async () => {
@@ -259,4 +291,24 @@ test('a preflight OPTIONS request returns 204 with open CORS headers', async () 
   assert.equal(res.status, 204);
   assert.equal(res.headers.get('access-control-allow-origin'), '*');
   assert.match(res.headers.get('access-control-allow-methods'), /POST/);
+});
+
+test('stdio: the same server over stdin and stdout, one JSON line each way, notifications unanswered', async () => {
+  const { spawn } = await import('node:child_process');
+  const p = spawn(process.execPath, [new URL('./stdio.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let out = '';
+  p.stdout.on('data', (d) => { out += d; });
+  const send = (m) => p.stdin.write(JSON.stringify(m) + '\n');
+  send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
+  send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  p.stdin.write('\n');
+  send({ jsonrpc: '2.0', id: 3, method: 'ping' });
+  p.stdin.end();
+  await new Promise((r) => p.on('close', r));
+  const lines = out.trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(lines.map((l) => l.id), [1, 2, 3], 'one answer per request, in order, none for the notification');
+  assert.equal(lines[0].result.protocolVersion, '2025-06-18');
+  assert.equal(lines[1].result.tools[2].name, 'verify_claim');
+  assert.deepEqual(lines[2].result, {});
 });

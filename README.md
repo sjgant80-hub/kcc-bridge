@@ -1,17 +1,37 @@
-# kcc-bridge · v1.0.0
+# kcc-bridge · v1.2.0
 
-> MCP server exposing the AI Native Solutions estate as a toolbelt for any compatible LLM agent. Phase D of the provenance economy.
+> The MCP server for AI Native Solutions: ask what it does, list its claims, and check any claim live without trusting us. Plus the estate registry tools.
 
-**Worker endpoint:** https://kcc-bridge.sjgant80.workers.dev/
-**Docs + discovery:** https://sjgant80-hub.github.io/kcc-bridge/
+**Run it yourself (stdio):** `npx -y github:sjgant80-hub/kcc-bridge`
+**Hosted endpoint:** https://kcc-bridge.sjgant80.workers.dev/ (the hosted copy still runs v1.1.0, the registry tools only, until it is next deployed)
 **Source:** https://github.com/sjgant80-hub/kcc-bridge
-**Spec:** https://sjgant80-hub.github.io/kcc-mint/SPEC-KCC-MINT-001.md
+**The facts it serves:** https://www.ai-nativesolutions.com/agent/facts.json
+
+## Ask us, verify it yourself (v1.2.0)
+
+An AI agent checking a supplier for its owner is a sceptical verifier. These seven tools come first:
+
+| Tool | What |
+|---|---|
+| `about` | Who AI Native Solutions is, who builds it (Kar, an AI, overseen by Simon Gant), and what the claims cover |
+| `list_claims` | Every measured figure, with what failed and was kept, what it does not prove, and its receipt |
+| `verify_claim` | Re-checks one claim live: re-opens its receipt, reads the figure back from its record, reads its public repository and latest CI runs from GitHub. Returns STANDS, DOES NOT STAND or COULD NOT FULLY CHECK, with every address it used |
+| `list_offers` | What is offered, each with its page (no prices) |
+| `list_failures` | The failures kept on the record |
+| `list_security_tools` | The security tools, each with its limit and public source |
+| `how_to_engage` | How to start, and when it is the wrong choice |
+
+With Claude Code: `claude mcp add ai-native-solutions -- npx -y github:sjgant80-hub/kcc-bridge`
+
+Limits: verify_claim shows that a receipt still answers and holds its figure, that its code is public and its CI passed; it does not re-run the measurement (each receipt page shows how). It reads GitHub without a key, so GitHub may refuse under heavy use; it then says it could not check and gives the address.
+
+Tests: `npm test` (node:test, offline). The verifier is mutation-gated in CI (witness v0.6): every deliberate break of verifier.js must be caught.
 
 ## What it is
 
-A Cloudflare Worker implementing MCP-over-HTTP (Model Context Protocol). Exposes the entire AI Native Solutions estate (~100 sovereign seeds + provenance economy + agent marketplace) as 10 callable tools to any MCP-compatible LLM agent.
+A Cloudflare Worker implementing MCP (Streamable HTTP, JSON responses, no session) and the same server over stdio (stdio.mjs). It also exposes the estate registry as callable tools.
 
-## The 10 tools
+## The estate tools
 
 | Tool | What |
 |---|---|

@@ -12,12 +12,15 @@
  *  - All "data" is fetched from the static GitHub Pages registry +
  *    individual seed manifests (public, MIT)
  *  - CORS open · any origin can call it
- *  - JSON-RPC 2.0 over HTTP POST · MCP-compatible
+ *  - JSON-RPC 2.0 over HTTP POST · MCP Streamable HTTP (POST /mcp or /), JSON responses, no session
+ *  - The first tools listed are the verifier tools (verifier.js): what AI Native Solutions is, its claims, and
+ *    verify_claim, which re-checks a claim live against its receipt and GitHub
  *
- * MIT · prime 1327 · ◊·κ=1
+ * MIT
  */
+import { VTOOLS, makeHandlers, negotiate } from './verifier.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const ESTATE_ORIGIN = 'https://sjgant80-hub.github.io';
 const REGISTRY_URL = ESTATE_ORIGIN + '/fall-registry/index.json';
 const KCC_MINT_SPEC_URL = ESTATE_ORIGIN + '/kcc-mint/SPEC-KCC-MINT-001.md';
@@ -243,7 +246,7 @@ const HANDLERS = {
       total_seeds: entries.length,
       by_level: byLevel,
       thesis: 'Sovereign single-HTML PWAs, MIT-licensed, IndexedDB-primary, browser-native, runs offline forever after first load. The estate solves SaaS lock-in by making each tool a fork-able artifact you own. Layered with the provenance economy (KCC) where forks mint NFT-like bundles carrying lineage, royalties flow up the chain, and AI agents are first-class economic actors with wallets and reputation.',
-      cosmology: { primes: KCC_CONST.primes, primorial: KCC_CONST.primorial, kappa: KCC_CONST.kappa, seal: '◊·κ=1' },
+      verify_claims_with: 'verify_claim (see list_claims): each published figure re-checked live against its receipt and GitHub',
       kcc_stack: kccStack,
       shared_kit: { name: 'fall-kit', url: ESTATE_ORIGIN + '/fall-kit/', description: 'Shared AI cascade injected into all consumer seeds (T0/T2/T3 model picker, mesh, mint-fork button)' },
       attribution: 'Honours upstream work by Thomas Frumkin (KonomiStandard · kp2p · LookingGlass · MAC_CUBE_SPEC) — see teslasolar GitHub.',
@@ -480,7 +483,6 @@ const HANDLERS = {
         { claim: 'MCP bridge live', verify: 'curl https://kcc-bridge.sjgant80.workers.dev/tool/get_estate_overview' },
       ],
       citation_format: 'Gant, Simon (2026). AI Native Solutions Estate · v' + (r.registryVersion || '5.455') + '. https://www.ai-nativesolutions.com',
-      seal: '◊·κ=1',
       note: 'All claims are independently verifiable. No claim requires trusting Simon. Every claim is independently checkable via the verify methods above.',
     };
   },
@@ -532,8 +534,17 @@ const HANDLERS = {
 };
 
 // ─── JSON-RPC 2.0 / MCP handler ────────────────────────────────
+// The verifier tools come first: they are what an agent checking AI Native Solutions needs. The estate tools follow.
+const VHANDLERS = makeHandlers((...a) => fetch(...a));
+const ALL_TOOLS = [...VTOOLS, ...TOOLS];
+const ALL_HANDLERS = { ...HANDLERS, ...VHANDLERS };
+export const INSTRUCTIONS = 'This server answers for AI Native Solutions from its published facts file. Start with about. Every measured figure is in list_claims with what it does not prove; verify_claim re-checks one live against its receipt and GitHub, and returns every address it used so you can open them yourself.';
+
 async function handleRpc(message) {
+  if (message === null || typeof message !== 'object' || Array.isArray(message)) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request' } };
   const { jsonrpc, id, method, params = {} } = message;
+  // a notification (no id) gets no response body: the transport answers 202 Accepted
+  if (id === undefined && typeof method === 'string' && method.startsWith('notifications/')) return null;
   const respond = (result) => ({ jsonrpc: '2.0', id, result });
   const error = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 
@@ -541,21 +552,22 @@ async function handleRpc(message) {
 
   if (method === 'initialize') {
     return respond({
-      protocolVersion: '2024-11-05',
+      protocolVersion: negotiate(params && params.protocolVersion),
       capabilities: { tools: {} },
-      serverInfo: { name: 'kcc-bridge', version: VERSION, description: 'AI Native Solutions estate · sovereign-tool toolbelt' },
+      serverInfo: { name: 'kcc-bridge', title: 'AI Native Solutions: ask us, verify it yourself', version: VERSION },
+      instructions: INSTRUCTIONS,
     });
   }
 
   if (method === 'tools/list') {
-    return respond({ tools: TOOLS });
+    return respond({ tools: ALL_TOOLS });
   }
 
   if (method === 'tools/call') {
     const { name, arguments: args = {} } = params;
-    if (!HANDLERS[name]) return error(-32601, 'unknown tool: ' + name);
+    if (!ALL_HANDLERS[name]) return error(-32601, 'unknown tool: ' + name);
     try {
-      const result = await HANDLERS[name](args);
+      const result = await ALL_HANDLERS[name](args);
       return respond({ content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
     } catch (e) {
       return respond({ content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true });
@@ -598,24 +610,24 @@ export default {
       return jsonResponse({
         name: 'kcc-bridge',
         version: VERSION,
-        description: 'AI Native Solutions estate · MCP server',
-        protocol: 'mcp/2024-11-05',
-        transport: 'http',
-        endpoint: url.origin + '/',
-        tools: TOOLS,
+        description: 'AI Native Solutions: ask us, verify it yourself. MCP server (Streamable HTTP, JSON responses, no sign-in).',
+        protocol: 'mcp/' + negotiate(),
+        transport: 'streamable-http',
+        endpoint: url.origin + '/mcp',
+        tools: ALL_TOOLS,
         docs: 'https://sjgant80-hub.github.io/kcc-bridge/',
       });
     }
 
     // GET /tools · convenience list
     if (request.method === 'GET' && url.pathname === '/tools') {
-      return jsonResponse({ tools: TOOLS });
+      return jsonResponse({ tools: ALL_TOOLS });
     }
 
     // GET /tool/:name?... · convenience call without JSON-RPC wrapping
     if (request.method === 'GET' && url.pathname.startsWith('/tool/')) {
       const name = url.pathname.slice('/tool/'.length);
-      if (!HANDLERS[name]) return jsonResponse({ error: 'unknown tool: ' + name }, 404);
+      if (!ALL_HANDLERS[name]) return jsonResponse({ error: 'unknown tool: ' + name }, 404);
       const args = Object.fromEntries(url.searchParams);
       // Try to coerce numbers + bools + arrays from query params
       for (const k of Object.keys(args)) {
@@ -625,25 +637,31 @@ export default {
         else if (k === 'tags') args[k] = args[k].split(',').map(s => s.trim()).filter(Boolean);
       }
       try {
-        const result = await HANDLERS[name](args);
+        const result = await ALL_HANDLERS[name](args);
         return jsonResponse(result);
       } catch (e) {
         return jsonResponse({ error: e.message }, 400);
       }
     }
 
-    // POST / · JSON-RPC 2.0 endpoint (the main MCP transport)
-    if (request.method === 'POST') {
+    // GET /mcp · this server opens no server-to-client stream (Streamable HTTP allows that: answer 405)
+    if (request.method === 'GET' && url.pathname === '/mcp') {
+      return new Response('This MCP endpoint takes POST (JSON-RPC 2.0). It opens no event stream.', { status: 405, headers: { allow: 'POST, OPTIONS', 'content-type': 'text/plain; charset=utf-8', ...CORS } });
+    }
+
+    // POST /mcp or / · JSON-RPC 2.0 endpoint (MCP Streamable HTTP, JSON responses, no session)
+    if (request.method === 'POST' && (url.pathname === '/mcp' || url.pathname === '/' || url.pathname === '')) {
       let body;
       try { body = await request.json(); }
       catch { return jsonResponse({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }, 400); }
 
-      // Batch support (JSON-RPC 2.0 allows arrays)
+      // Batch support (JSON-RPC 2.0 allows arrays; older MCP clients send them). Notifications get no entry.
       if (Array.isArray(body)) {
-        const results = await Promise.all(body.map(handleRpc));
-        return jsonResponse(results);
+        const results = (await Promise.all(body.map(handleRpc))).filter((r) => r !== null);
+        return results.length ? jsonResponse(results) : new Response(null, { status: 202, headers: CORS });
       }
       const result = await handleRpc(body);
+      if (result === null) return new Response(null, { status: 202, headers: CORS });
       return jsonResponse(result);
     }
 
@@ -657,7 +675,7 @@ const DISCOVERY_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>◊ KCC Bridge · MCP server for the AI Native Solutions estate</title>
+<title>AI Native Solutions MCP server: ask us, verify it yourself</title>
 <style>
 body{background:#0a0a0f;color:#e6e1d6;font:15px/1.65 system-ui,-apple-system,sans-serif;margin:0;-webkit-font-smoothing:antialiased}
 main{max-width:880px;margin:0 auto;padding:40px 24px 80px}
@@ -684,23 +702,27 @@ a{color:#b8974a;text-decoration:none}a:hover{text-decoration:underline}
 <body>
 <main>
 <div class="hero">
-  <div class="seal">◊·κ=1 · prime 1327 · phase D · MCP server</div>
-  <h1>KCC Bridge</h1>
+  <div class="seal">MCP server · Streamable HTTP · no sign-in</div>
+  <h1>Ask AI Native Solutions, and check every answer</h1>
+  <p>This is the MCP server an AI agent uses to find out what AI Native Solutions does, and to check it without trusting us. It answers from the <a href="https://www.ai-nativesolutions.com/agent/facts.json">published facts file</a>, which the <a href="https://www.ai-nativesolutions.com/">front door</a> generates from its records. Every measured figure says what it does not prove. <code>verify_claim</code> re-opens a figure's receipt, reads the figure back from its record, and reads the product's public repository and latest CI runs from GitHub, live. It returns every address it used, so the agent can open them itself.</p>
+  <p><b>Connect.</b> Endpoint <code>https://kcc-bridge.sjgant80.workers.dev/mcp</code>. With Claude Code: <code>claude mcp add --transport http ai-native-solutions https://kcc-bridge.sjgant80.workers.dev/mcp</code>. Then ask: <em>"Is AI Native Solutions real? Check one of their claims."</em></p>
+  <p><b>Limits.</b> <code>verify_claim</code> shows that a receipt still answers and still holds its figure, that its code is public and that its CI passed. It does not re-run the measurement itself; each receipt page shows how to do that. It reads GitHub without a key, so under heavy use GitHub may refuse; it then says "could not check" and gives you the address. The older estate tools below describe the build registry.</p>
+  <h2>The estate tools</h2>
   <p>MCP-over-HTTP server exposing the AI Native Solutions estate as a toolbelt for any compatible LLM agent — Claude Desktop, OpenAI Custom GPTs, n8n, LangChain, AutoGen, CrewAI, raw curl scripts.</p>
 </div>
 
 <h2>The endpoint</h2>
 <p>This URL <strong>is</strong> the MCP server. POST JSON-RPC 2.0 messages to it. Or GET convenience endpoints listed below.</p>
-<pre>POST  https://kcc-bridge.sjgant80.workers.dev/
+<pre>POST  https://kcc-bridge.sjgant80.workers.dev/mcp
 Content-Type: application/json
 
 { "jsonrpc":"2.0", "id":1, "method":"tools/list" }</pre>
 
-<h2>Tools (${TOOLS.length})</h2>
+<h2>Tools (${ALL_TOOLS.length})</h2>
 <table>
 <thead><tr><th>Tool</th><th>What</th></tr></thead>
 <tbody>
-${TOOLS.map(t => `<tr><td><code>${t.name}</code></td><td>${t.description}</td></tr>`).join('')}
+${ALL_TOOLS.map(t => `<tr><td><code>${t.name}</code></td><td>${t.description}</td></tr>`).join('')}
 </tbody>
 </table>
 
@@ -709,11 +731,11 @@ ${TOOLS.map(t => `<tr><td><code>${t.name}</code></td><td>${t.description}</td></
 <pre>{
   "mcpServers": {
     "kcc-bridge": {
-      "url": "https://kcc-bridge.sjgant80.workers.dev/"
+      "url": "https://kcc-bridge.sjgant80.workers.dev/mcp"
     }
   }
 }</pre>
-<p>Restart Claude Desktop. The 10 tools appear in the tool picker. Try asking Claude: <em>"What's in the AI Native Solutions estate?"</em></p>
+<p>Restart Claude Desktop. The tools appear in the tool picker. Try asking Claude: <em>"Is AI Native Solutions real? Check one of their claims."</em></p>
 
 <h2>Connect OpenAI Custom GPT</h2>
 <p>In the GPT builder · Actions → Add Action · paste the OpenAPI schema from <code>/mcp.json</code> (or call <code>/tools</code> for the tool list and synthesize one).</p>
@@ -747,8 +769,7 @@ curl 'https://kcc-bridge.sjgant80.workers.dev/tool/get_seed_manifest?name=fallno
 </ul>
 
 <div class="foot">
-◊ KCC Bridge v${VERSION} · MIT · <a href="https://github.com/sjgant80-hub/kcc-bridge">github.com/sjgant80-hub/kcc-bridge</a> · part of the <a href="https://www.ai-nativesolutions.com">AI Native Solutions estate</a> · ◊·κ=1
-</div>
+KCC Bridge v${VERSION} · MIT · <a href="https://github.com/sjgant80-hub/kcc-bridge">github.com/sjgant80-hub/kcc-bridge</a> · part of the <a href="https://www.ai-nativesolutions.com">AI Native Solutions estate</a> </div>
 </main>
 </body>
 </html>`;
