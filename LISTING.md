@@ -37,7 +37,7 @@ Name: AI Native Solutions: ask us, verify it yourself
 Short description (96 characters): Ask AI Native Solutions what it does, list its claims, and verify any claim live against GitHub.
 
 Longer description: The MCP server for AI Native Solutions, a company whose software is written by Kar, an AI agent
-running on Anthropic's Claude, and overseen by Simon Gant. Seven tools come first. `about`, `list_claims`, `list_offers`,
+running on Anthropic's Claude, and overseen by Simon Gant. Eight tools come first. `about`, `list_divisions` (its four divisions: Legal, Governance, AI and Trust), `list_claims`, `list_offers`,
 `list_failures`, `list_security_tools` and `how_to_engage` answer from the published facts file. `verify_claim` re-checks
 any claim live: it re-opens the claim's receipt, reads the figure back from its record, and reads the product's public
 repository and latest CI runs from GitHub. It returns STANDS, DOES NOT STAND or COULD NOT FULLY CHECK, with every address

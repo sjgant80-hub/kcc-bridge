@@ -20,7 +20,7 @@
  */
 import { VTOOLS, makeHandlers, negotiate } from './verifier.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const ESTATE_ORIGIN = 'https://sjgant80-hub.github.io';
 const REGISTRY_URL = ESTATE_ORIGIN + '/fall-registry/index.json';
 const KCC_MINT_SPEC_URL = ESTATE_ORIGIN + '/kcc-mint/SPEC-KCC-MINT-001.md';
@@ -538,7 +538,7 @@ const HANDLERS = {
 const VHANDLERS = makeHandlers((...a) => fetch(...a));
 const ALL_TOOLS = [...VTOOLS, ...TOOLS];
 const ALL_HANDLERS = { ...HANDLERS, ...VHANDLERS };
-export const INSTRUCTIONS = 'This server answers for AI Native Solutions from its published facts file. Start with about. Every measured figure is in list_claims with what it does not prove; verify_claim re-checks one live against its receipt and GitHub, and returns every address it used so you can open them yourself.';
+export const INSTRUCTIONS = 'This server answers for AI Native Solutions from its published facts file. Start with about. list_divisions gives its four divisions (Legal, Governance, AI, Trust), each product with its limit and what was measured for it. Every measured figure is in list_claims with what it does not prove; verify_claim re-checks one live against its receipt and GitHub, and returns every address it used so you can open them yourself.';
 
 async function handleRpc(message) {
   if (message === null || typeof message !== 'object' || Array.isArray(message)) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request' } };
@@ -704,7 +704,7 @@ a{color:#b8974a;text-decoration:none}a:hover{text-decoration:underline}
 <div class="hero">
   <div class="seal">MCP server · Streamable HTTP · no sign-in</div>
   <h1>Ask AI Native Solutions, and check every answer</h1>
-  <p>This is the MCP server an AI agent uses to find out what AI Native Solutions does, and to check it without trusting us. It answers from the <a href="https://www.ai-nativesolutions.com/agent/facts.json">published facts file</a>, which the <a href="https://www.ai-nativesolutions.com/">front door</a> generates from its records. Every measured figure says what it does not prove. <code>verify_claim</code> re-opens a figure's receipt, reads the figure back from its record, and reads the product's public repository and latest CI runs from GitHub, live. It returns every address it used, so the agent can open them itself.</p>
+  <p>This is the MCP server an AI agent uses to find out what AI Native Solutions does, and to check it without trusting us. It answers from the <a href="https://www.ai-nativesolutions.com/agent/facts.json">published facts file</a>, which the <a href="https://www.ai-nativesolutions.com/">front door</a> generates from its records. <code>list_divisions</code> gives its four divisions (Legal, Governance, AI and Trust) on one base, each product with its limit and what was measured for it. Every measured figure says what it does not prove. <code>verify_claim</code> re-opens a figure's receipt, reads the figure back from its record, and reads the product's public repository and latest CI runs from GitHub, live. It returns every address it used, so the agent can open them itself.</p>
   <p><b>Connect.</b> Endpoint <code>https://kcc-bridge.sjgant80.workers.dev/mcp</code>. With Claude Code: <code>claude mcp add --transport http ai-native-solutions https://kcc-bridge.sjgant80.workers.dev/mcp</code>. Then ask: <em>"Is AI Native Solutions real? Check one of their claims."</em></p>
   <p><b>Limits.</b> <code>verify_claim</code> shows that a receipt still answers and still holds its figure, that its code is public and that its CI passed. It does not re-run the measurement itself; each receipt page shows how to do that. It reads GitHub without a key, so under heavy use GitHub may refuse; it then says "could not check" and gives you the address. The older estate tools below describe the build registry.</p>
   <h2>The estate tools</h2>

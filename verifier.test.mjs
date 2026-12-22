@@ -1,7 +1,7 @@
 // kcc-bridge · verifier.test.mjs — the verifier tools, driven through a fake network so every verdict path runs offline.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VTOOLS, FACTS_URL, PROTOCOLS, DEFAULT_PROTOCOL, negotiate, repoOf, claimVerdict, makeHandlers } from './verifier.js';
+import { VTOOLS, FACTS_URL, PROTOCOLS, DEFAULT_PROTOCOL, negotiate, repoOf, claimVerdict, makeHandlers, visible } from './verifier.js';
 
 const FACTS = {
   version: 'agent-facts/1', asOf: '2026-11-17',
@@ -17,6 +17,20 @@ const FACTS = {
     { id: 'est', title: 'Estate', figure: '1', plain: 'p', notProve: 'n', receipt: 'https://elsewhere.example/page', check: null },
   ],
 };
+// the same facts with the four-division shape: divisions and their products, the base, the engine, the research builds,
+// and a figure whose record must hold more than one piece of text and whose receipt page must still show a kept red
+const LAW = { id: 'law', title: 'Quotes made up', figure: '0', plain: 'Read.', failed: 'Two reds.', notProve: 'Test papers.', receipt: 'https://sjgant80-hub.github.io/sovereign-law/', pageSays: 'We show the reds.',
+  check: { url: 'https://sjgant80-hub.github.io/sovereign-law/data/run.json', has: '"citations": 70', and: ['"docs": 54', '"invented": 0'] } };
+const DIVIDED = { ...FACTS, figures: [LAW, ...FACTS.figures], pillars: ['Own it.', 'Check it.'], divisionsTitle: 'Four divisions, on one base',
+  divisions: [
+    { id: 'legal', n: '01', name: 'Legal', line: 'Law that quotes.', products: [{ id: 'sovereign-law', name: 'Sovereign Law', page: 'https://sjgant80-hub.github.io/sovereign-law/', src: 'https://github.com/sjgant80-hub/sovereign-law', mustSay: 'x', says: 'Quotes or refuses.', limit: 'Words only.', figures: ['law', 'slm', 'gone'] }] },
+    { id: 'trust', n: '04', name: 'Trust', line: 'Proof.', products: [{ id: 'witness', name: 'witness', page: 'https://sjgant80-hub.github.io/witness/', src: 'https://github.com/sjgant80-hub/witness', says: 'Breaks code.', limit: 'Tests only.' }] },
+    { id: 'empty', n: '05', name: 'Empty', line: 'Nothing.' },
+  ],
+  base: { says: 'One base.', parts: [{ name: 'Checks', says: 'Checked.', url: 'https://sjgant80-hub.github.io/the-verifier-set/' }] },
+  engine: { id: 'ab12', files: 25, lists: ['https://a.example/list.json'] },
+  research: { title: 'More builds', says: 'Research.', notProve: 'Our own tests.', builds: [{ id: 'the-climb', name: 'The Climb', url: 'https://sjgant80-hub.github.io/the-climb/', says: 'Score.', failed: '' }] } };
+const withFacts = (facts, routes) => [['agent/facts.json', { status: 200, body: facts }], ...routes.filter(([k]) => k !== 'agent/facts.json')];
 const run = (name, conclusion) => ({ name, conclusion, html_url: 'https://github.com/sjgant80-hub/x/actions/runs/' + name });
 // routes: url substring → { status, body } ; the first match wins
 function net(routes) {
@@ -64,11 +78,13 @@ test('claimVerdict: any failure sinks it, all passed stands, anything unchecked 
   assert.equal(claimVerdict([{ ok: true }, null]), 'STANDS', 'junk entries are ignored');
 });
 
-test('the seven tools are described for an agent, verify_claim needs an id', () => {
-  assert.deepEqual(VTOOLS.map((t) => t.name), ['about', 'list_claims', 'verify_claim', 'list_offers', 'list_failures', 'list_security_tools', 'how_to_engage']);
+test('the eight tools are described for an agent, verify_claim needs an id', () => {
+  assert.deepEqual(VTOOLS.map((t) => t.name), ['about', 'list_divisions', 'list_claims', 'verify_claim', 'list_offers', 'list_failures', 'list_security_tools', 'how_to_engage']);
   assert.ok(VTOOLS.every((t) => t.description.length > 60 && t.inputSchema.type === 'object'));
-  assert.deepEqual(VTOOLS[2].inputSchema.required, ['id']);
+  assert.deepEqual(VTOOLS[3].inputSchema.required, ['id']);
   assert.match(VTOOLS[0].description, /Start here/);
+  assert.match(VTOOLS[0].description, /four divisions on one base: Legal, Governance, AI and Trust/);
+  assert.match(VTOOLS[1].description, /^The four divisions of AI Native Solutions and the one base under them\./);
   assert.equal(FACTS_URL, 'https://www.ai-nativesolutions.com/agent/facts.json');
 });
 
@@ -194,4 +210,85 @@ test('edges the mutation gate found: the cache edge, a cold cache, the GitHub he
   const thrower = async (url) => { if (url.includes('agent/facts.json')) return net(GOOD)(url); throw 'plain string'; };
   assert.match((await makeHandlers(thrower).verify_claim({ id: 'slm' })).steps[0].result, /plain string/);
   assert.equal((await makeHandlers(net(GOOD)).list_claims()).claims[0].versus, '1.3%');
+});
+
+test('about and list_divisions: the four divisions, each product with its limit and what was measured for it, the base, the engine', async () => {
+  const H = makeHandlers(net(withFacts(DIVIDED, GOOD)));
+  const about = await H.about();
+  assert.deepEqual(about.pillars, ['Own it.', 'Check it.']);
+  assert.deepEqual(about.divisions, ['Legal', 'Trust', 'Empty']);
+  assert.match(about.howToVerify, /^list_divisions for the four divisions/);
+  const d = await H.list_divisions();
+  assert.equal(d.title, 'Four divisions, on one base');
+  assert.deepEqual(d.pillars, ['Own it.', 'Check it.']);
+  assert.deepEqual(d.divisions, [
+    { number: '01', name: 'Legal', does: 'Law that quotes.', products: [{ name: 'Sovereign Law', says: 'Quotes or refuses.', limit: 'Words only.', page: 'https://sjgant80-hub.github.io/sovereign-law/', source: 'https://github.com/sjgant80-hub/sovereign-law',
+      measured: [{ id: 'law', claim: 'Quotes made up: 0' }, { id: 'slm', claim: 'Small model: 86.3% against 1.3%' }] }] },
+    { number: '04', name: 'Trust', does: 'Proof.', products: [{ name: 'witness', says: 'Breaks code.', limit: 'Tests only.', page: 'https://sjgant80-hub.github.io/witness/', source: 'https://github.com/sjgant80-hub/witness', measured: [] }] },
+    { number: '05', name: 'Empty', does: 'Nothing.', products: [] },
+  ], 'a figure the facts no longer hold is left out; a product with nothing measured says so with an empty list');
+  assert.deepEqual(d.base, DIVIDED.base);
+  assert.deepEqual(d.engine, DIVIDED.engine);
+  assert.deepEqual(d.research, DIVIDED.research);
+  assert.match(d.howToVerify, /verify_claim/);
+  assert.deepEqual(d.source, { facts: FACTS_URL, asOf: '2026-11-17', version: 'agent-facts/1' });
+  // facts written before the divisions: nothing is made up, and nothing throws
+  const old = makeHandlers(net(GOOD));
+  assert.deepEqual((await old.about()).pillars, []);
+  assert.deepEqual((await old.about()).divisions, []);
+  const none = await old.list_divisions();
+  assert.deepEqual([none.title, none.pillars, none.divisions, none.base, none.engine, none.research], [undefined, [], [], undefined, undefined, undefined]);
+  assert.deepEqual((await makeHandlers(net(withFacts({ ...DIVIDED, figures: 'x', divisions: [{ n: '01', name: 'L', line: 'l', products: [{ name: 'P', figures: ['law'] }] }] }, GOOD))).list_divisions()).divisions[0].products[0].measured, [], 'facts with no list of figures measure nothing');
+});
+
+const RUN = '{"sample":{"docs": 54,"citations": 70,"invented": 0}}';
+const LAWFUL = [['sovereign-law/data/run.json', { status: 200, body: RUN }], ['sjgant80-hub.github.io/sovereign-law/', { status: 200, body: '<p>We <b>show</b> the reds.</p>' }]];
+test('verify_claim: a record must hold every piece of text the claim names, and the receipt page what the claim says it keeps', async () => {
+  const verify = async (routes) => makeHandlers(net(withFacts(DIVIDED, [...routes, ...GOOD]))).verify_claim({ id: 'law' });
+  const v = await verify(LAWFUL);
+  assert.equal(v.verdict, 'STANDS');
+  assert.equal(v.claim, 'Quotes made up: 0');
+  assert.deepEqual(v.steps.map((s) => [s.what, s.passed]), [['the receipt page answers', true], ['the receipt page still shows what the claim says it keeps', true], ['the record still holds the figure', true], ['its source is public', true], ['its latest CI run of each workflow passed', true]]);
+  assert.equal(v.steps[1].lookingFor, 'We show the reds.');
+  assert.equal(v.steps[1].url, 'https://sjgant80-hub.github.io/sovereign-law/');
+  assert.equal(v.steps[1].result, 'found', 'found in the words the page shows, though a tag splits them');
+  assert.deepEqual(v.steps[2].lookingFor, ['"citations": 70', '"docs": 54', '"invented": 0']);
+  assert.equal(v.steps[2].result, 'found');
+  // the phrase whole in the page's own text is found too
+  assert.equal((await verify([LAWFUL[0], ['sjgant80-hub.github.io/sovereign-law/', { status: 200, body: 'We show the reds.' }]])).steps[1].result, 'found');
+  // one piece gone: it does not stand, and the piece is named
+  const lost = await verify([['sovereign-law/data/run.json', { status: 200, body: '{"docs": 54,"citations": 70,"invented": 1}' }], LAWFUL[1]]);
+  assert.equal(lost.verdict, 'DOES NOT STAND');
+  assert.equal(lost.steps[2].result, 'not found: "invented": 0');
+  assert.equal(lost.steps[2].passed, false);
+  const two = await verify([['sovereign-law/data/run.json', { status: 200, body: '{"citations": 70}' }], LAWFUL[1]]);
+  assert.equal(two.steps[2].result, 'not found: "docs": 54 · "invented": 0');
+  const first = await verify([['sovereign-law/data/run.json', { status: 200, body: '{"docs": 54,"invented": 0}' }], LAWFUL[1]]);
+  assert.equal(first.steps[2].result, 'not found: "citations": 70', 'the first piece counts as much as the others');
+  // the page no longer shows the red it is said to keep
+  const hidden = await verify([LAWFUL[0], ['sjgant80-hub.github.io/sovereign-law/', { status: 200, body: '<p>All green.</p>' }]]);
+  assert.equal(hidden.verdict, 'DOES NOT STAND');
+  assert.deepEqual([hidden.steps[1].result, hidden.steps[1].passed], ['not found', false]);
+  // a page that answers badly cannot show it; a page that cannot be reached is said, never counted
+  const broken = await verify([LAWFUL[0], ['sjgant80-hub.github.io/sovereign-law/', { status: 500, body: 'We show the reds.' }]]);
+  assert.deepEqual([broken.steps[1].result, broken.steps[1].passed], ['answered 500', false]);
+  const down = await makeHandlers(net(withFacts(DIVIDED, [['sjgant80-hub.github.io', 'throw'], ...GOOD]))).verify_claim({ id: 'law' });
+  assert.equal(down.verdict, 'COULD NOT FULLY CHECK');
+  assert.match(down.steps[1].result, /network down/);
+  assert.equal(down.steps[1].passed, 'could not check');
+  // a claim that names one piece of text, and keeps nothing on its page, is checked as before
+  const slm = await makeHandlers(net(withFacts(DIVIDED, GOOD))).verify_claim({ id: 'slm' });
+  assert.deepEqual(slm.steps.map((s) => s.what), ['the receipt page answers', 'the record still holds the figure', 'its source is public', 'its latest CI run of each workflow passed']);
+  assert.equal(slm.steps[1].lookingFor, '69/80');
+  const one = await makeHandlers(net(withFacts(DIVIDED, [['sjgant80-hub.github.io/slm-suite/data', { status: 200, body: '{}' }], ...GOOD]))).verify_claim({ id: 'slm' });
+  assert.equal(one.steps[1].result, 'not found', 'one piece, not found: nothing more to name');
+  const andNotList = await makeHandlers(net(withFacts({ ...DIVIDED, figures: [{ ...LAW, pageSays: '', check: { ...LAW.check, and: 'x' } }] }, [...LAWFUL, ...GOOD]))).verify_claim({ id: 'law' });
+  assert.equal(andNotList.steps[1].lookingFor, '"citations": 70', 'pieces that are not a list are no pieces');
+  assert.equal(andNotList.steps.length, 4);
+});
+
+test('visible: the words a page shows, with scripts, styles and tags taken out', () => {
+  assert.equal(visible('<p>We <b>show</b>\n the&nbsp;reds &amp; more.</p><script>var x = "hidden";</script><style>p{color:red}</style>'), ' We show the reds & more. ');
+  assert.equal(visible('<script type="x">a</script>b<script>c</script>d'), ' b d');
+  assert.equal(visible(7), '7');
 });

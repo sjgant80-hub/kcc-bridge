@@ -51,7 +51,7 @@ test('initialize advertises the MCP handshake and server identity', async () => 
   assert.equal(body.id, 42);
   assert.equal(body.result.protocolVersion, '2025-06-18', 'no version asked for: the default');
   assert.equal(body.result.serverInfo.name, 'kcc-bridge');
-  assert.equal(body.result.serverInfo.version, '1.2.0');
+  assert.equal(body.result.serverInfo.version, '1.3.0');
   assert.match(body.result.serverInfo.title, /verify it yourself/);
   assert.match(body.result.instructions, /verify_claim/);
   assert.deepEqual(body.result.capabilities, { tools: {} });
@@ -82,12 +82,12 @@ test('a notification gets 202 and no body, alone or in a batch; GET /mcp is 405;
   assert.equal(junk.body.error.code, -32600);
 });
 
-test('tools/list returns the seven verifier tools first, then the twelve estate tools, with schemas', async () => {
+test('tools/list returns the eight verifier tools first, then the twelve estate tools, with schemas', async () => {
   const { body } = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
   const tools = body.result.tools;
-  assert.equal(tools.length, 19);
-  assert.deepEqual(tools.slice(0, 7).map(t => t.name), ['about', 'list_claims', 'verify_claim', 'list_offers', 'list_failures', 'list_security_tools', 'how_to_engage']);
-  assert.deepEqual(tools[2].inputSchema.required, ['id']);
+  assert.equal(tools.length, 20);
+  assert.deepEqual(tools.slice(0, 8).map(t => t.name), ['about', 'list_divisions', 'list_claims', 'verify_claim', 'list_offers', 'list_failures', 'list_security_tools', 'how_to_engage']);
+  assert.deepEqual(tools[3].inputSchema.required, ['id']);
   const names = tools.map(t => t.name);
   for (const expected of ['list_seeds', 'get_hook_config', 'prepare_bid_template', 'get_canonical_recommendations']) {
     assert.ok(names.includes(expected), 'missing tool ' + expected);
@@ -95,7 +95,7 @@ test('tools/list returns the seven verifier tools first, then the twelve estate 
   // every descriptor carries a JSON-schema for its arguments
   assert.ok(tools.every(t => t.inputSchema && t.inputSchema.type === 'object'));
   // names are unique
-  assert.equal(new Set(names).size, 19);
+  assert.equal(new Set(names).size, 20);
 });
 
 test('ping returns an empty result object', async () => {
@@ -259,15 +259,15 @@ test('get_canonical_recommendations without a category returns the full catalogu
 // ---------------------------------------------------------------------------
 // HTTP surface: convenience routes, discovery, CORS
 // ---------------------------------------------------------------------------
-test('GET /tools and GET /mcp.json expose the same nineteen-tool manifest', async () => {
+test('GET /tools and GET /mcp.json expose the same twenty-tool manifest', async () => {
   const tools = await get('/tools');
-  assert.equal(tools.body.tools.length, 19);
+  assert.equal(tools.body.tools.length, 20);
   const mcp = await get('/mcp.json');
   assert.equal(mcp.body.name, 'kcc-bridge');
   assert.equal(mcp.body.protocol, 'mcp/2025-06-18');
   assert.equal(mcp.body.transport, 'streamable-http');
   assert.equal(mcp.body.endpoint, 'http://bridge.test/mcp');
-  assert.equal(mcp.body.tools.length, 19);
+  assert.equal(mcp.body.tools.length, 20);
 });
 
 test('GET / serves the discovery page reflecting the live tool count', async () => {
@@ -275,7 +275,7 @@ test('GET / serves the discovery page reflecting the live tool count', async () 
   assert.equal(status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
   assert.ok(body.includes('KCC Bridge'));
-  assert.ok(body.includes('Tools (19)')); // the count is templated from ALL_TOOLS.length
+  assert.ok(body.includes('Tools (20)')); // the count is templated from ALL_TOOLS.length
   assert.ok(body.includes('Ask AI Native Solutions, and check every answer') && body.includes('/mcp'));
   assert.ok(!/[◊κφ]|prime 1327/.test(body), 'no internal shorthand on the public page');
 });
@@ -309,6 +309,7 @@ test('stdio: the same server over stdin and stdout, one JSON line each way, noti
   const lines = out.trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(lines.map((l) => l.id), [1, 2, 3], 'one answer per request, in order, none for the notification');
   assert.equal(lines[0].result.protocolVersion, '2025-06-18');
-  assert.equal(lines[1].result.tools[2].name, 'verify_claim');
+  assert.equal(lines[1].result.tools[3].name, 'verify_claim');
+  assert.equal(lines[1].result.tools[1].name, 'list_divisions');
   assert.deepEqual(lines[2].result, {});
 });

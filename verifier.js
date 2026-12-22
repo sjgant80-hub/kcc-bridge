@@ -8,6 +8,7 @@
  * so the agent can open them itself.
  *
  *   negotiate(version)        the protocol version to answer with
+ *   visible(html)             the words a page shows: scripts, styles and tags taken out (pure)
  *   claimVerdict(steps)       STANDS / DOES NOT STAND / COULD NOT FULLY CHECK, from the checks that ran (pure)
  *   repoOf(url)               which public repository a page belongs to (pure)
  *   makeHandlers(fetchFn)     the tool handlers, over any fetch (the tests pass a fake one)
@@ -29,6 +30,12 @@ export function repoOf(url) {
   return /^https:\/\/www\.ai-nativesolutions\.com\//.test(s) ? 'ai-nativesolutions' : null;
 }
 
+// visible(html) → the words a page shows, so a phrase the page splits with a tag is still found
+export const visible = (html) => String(html).replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+const list = (x) => (Array.isArray(x) ? x : []);
+// a claim in one line: what was measured, the figure, and what it is set against
+const claimOf = (g) => g.title + ': ' + g.figure + (g.versus ? ' against ' + g.versus : '');
+
 // steps: [{ what, ok: true | false | null }] — null means the check could not be made (a rate limit, a timeout)
 export function claimVerdict(steps) {
   const list = Array.isArray(steps) ? steps.filter((s) => s !== null && typeof s === 'object') : [];
@@ -38,10 +45,11 @@ export function claimVerdict(steps) {
 }
 
 export const VTOOLS = [
-  { name: 'about', description: 'Start here. Who AI Native Solutions is, who builds it (Kar, an AI, overseen by Simon Gant), how to check every claim yourself, and what the claims cover (the products named, not every repository). Every answer from this server comes from the published facts file, which names its date.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'about', description: 'Start here. Who AI Native Solutions is (sovereign, verifiable, composable AI-native software, in four divisions on one base: Legal, Governance, AI and Trust), who builds it (Kar, an AI, overseen by Simon Gant), how to check every claim yourself, and what the claims cover (the products named, not every repository). Every answer from this server comes from the published facts file, which names its date.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'list_divisions', description: 'The four divisions of AI Native Solutions and the one base under them. For each division: its products, each with what it does, its limit, its live page, its public source and what was measured for it. Then the parts of the base, the one checking engine the products share, and the small-AI research builds. Pass the id of anything measured to verify_claim to check it live.', inputSchema: { type: 'object', properties: {} } },
   { name: 'list_claims', description: 'Every measured figure AI Native Solutions publishes: the figure, what it means in plain words, what failed and was kept, what it does NOT prove, and the receipt to re-run. Pass an id to verify_claim to check one live.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'verify_claim', description: 'Check one claim live, now, without trusting us: re-opens its receipt page, reads the figure back from its record, and reads its public repository and latest CI runs from GitHub. Returns STANDS, DOES NOT STAND or COULD NOT FULLY CHECK, every address used (open them yourself), and what the claim does not prove.', inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string', description: 'a claim id from list_claims, e.g. "slm" or "door"' } } } },
-  { name: 'list_offers', description: 'What AI Native Solutions offers (starting with an audit of one task), each with the page that shows it. No prices are published; money is discussed one to one.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'verify_claim', description: 'Check one claim live, now, without trusting us: re-opens its receipt page (and looks for what the claim says the page keeps), reads the figure back from its record (every piece of text the record must hold), and reads its public repository and latest CI runs from GitHub. Returns STANDS, DOES NOT STAND or COULD NOT FULLY CHECK, every address used (open them yourself), and what the claim does not prove.', inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string', description: 'a claim id from list_claims, e.g. "law" or "engine"' } } } },
+  { name: 'list_offers', description: 'How to start with AI Native Solutions (try its checker on your own words, then bring one job), each step with the page that shows it. No prices are published; money is discussed one to one.', inputSchema: { type: 'object', properties: {} } },
   { name: 'list_failures', description: 'The failures AI Native Solutions keeps on the record: claims that failed, models that lost, faults found in its own tools.', inputSchema: { type: 'object', properties: {} } },
   { name: 'list_security_tools', description: 'The security tools for AI agents and AI systems, each with what it does, its limit, its live page and its public source.', inputSchema: { type: 'object', properties: {} } },
   { name: 'how_to_engage', description: 'How to start working with AI Native Solutions, what is agreed per deployment, and when it is the wrong choice.', inputSchema: { type: 'object', properties: {} } },
@@ -69,7 +77,17 @@ export function makeHandlers(fetchFn, clock) {
   return {
     async about() {
       const F = await facts();
-      return { ...F.who, scope: F.scope, checkUsYourself: F.doors, howToVerify: 'list_claims, then verify_claim with an id: it re-opens the receipt and reads GitHub live. Every figure also states what it does not prove.', source: source(F) };
+      return { ...F.who, pillars: list(F.pillars), divisions: list(F.divisions).map((d) => d.name), scope: F.scope, checkUsYourself: F.doors, howToVerify: 'list_divisions for the four divisions and what was measured for each product; list_claims, then verify_claim with an id: it re-opens the receipt and reads GitHub live. Every figure also states what it does not prove.', source: source(F) };
+    },
+    async list_divisions() {
+      const F = await facts();
+      const measured = (p) => list(p.figures).map((id) => list(F.figures).find((g) => g.id === id)).filter((g) => g !== undefined).map((g) => ({ id: g.id, claim: claimOf(g) }));
+      return {
+        title: F.divisionsTitle, pillars: list(F.pillars),
+        divisions: list(F.divisions).map((d) => ({ number: d.n, name: d.name, does: d.line, products: list(d.products).map((p) => ({ name: p.name, says: p.says, limit: p.limit, page: p.page, source: p.src, measured: measured(p) })) })),
+        base: F.base, engine: F.engine, research: F.research,
+        howToVerify: 'pass the id of anything measured to verify_claim: it re-opens the receipt and the record, and reads GitHub live', source: source(F),
+      };
     },
     async list_claims() {
       const F = await facts();
@@ -87,10 +105,17 @@ export function makeHandlers(fetchFn, clock) {
       const steps = [];
       const page = await open(g.receipt);
       steps.push({ what: 'the receipt page answers', url: g.receipt, result: page.status === 200 ? 'answered 200' : 'answered ' + (page.status || page.error), ok: page.status === 200 ? true : page.status === 0 ? null : false });
+      // what the claim says its receipt page keeps (a failure it shows in red, say): the page must still show it
+      if (g.pageSays) {
+        const shown = page.status === 200 && (page.text.includes(g.pageSays) || visible(page.text).includes(g.pageSays));
+        steps.push({ what: 'the receipt page still shows what the claim says it keeps', url: g.receipt, lookingFor: g.pageSays, result: page.status !== 200 ? 'answered ' + (page.status || page.error) : shown ? 'found' : 'not found', ok: page.status === 0 ? null : shown });
+      }
+      // the record must hold every piece of text the claim names: the first, and any others
       if (g.check) {
         const rec = await open(g.check.url);
-        const has = rec.status === 200 && rec.text.includes(g.check.has);
-        steps.push({ what: 'the record still holds the figure', url: g.check.url, lookingFor: g.check.has, result: rec.status !== 200 ? 'answered ' + (rec.status || rec.error) : has ? 'found' : 'not found', ok: rec.status === 0 ? null : has });
+        const wanted = [g.check.has, ...list(g.check.and)], missing = wanted.filter((w) => !rec.text.includes(w));
+        const has = rec.status === 200 && missing.length === 0;
+        steps.push({ what: 'the record still holds the figure', url: g.check.url, lookingFor: wanted.length === 1 ? g.check.has : wanted, result: rec.status !== 200 ? 'answered ' + (rec.status || rec.error) : has ? 'found' : wanted.length === 1 ? 'not found' : 'not found: ' + missing.join(' · '), ok: rec.status === 0 ? null : has });
       }
       const name = repoOf(g.receipt);
       if (name !== null) {
@@ -109,7 +134,7 @@ export function makeHandlers(fetchFn, clock) {
         } else steps.push({ what: 'its source is public', url: 'https://github.com/sjgant80-hub/' + name, result: 'GitHub answered ' + meta.status + (meta.status === 403 ? ' (rate limit: open the address yourself)' : ''), ok: null });
       }
       const clean = steps.map(({ ok, ...rest }) => ({ ...rest, passed: ok === true ? true : ok === false ? false : 'could not check' }));
-      return { id, claim: g.title + ': ' + g.figure + (g.versus ? ' against ' + g.versus : ''), verdict: claimVerdict(steps), checkedAt: new Date().toISOString(), steps: clean, doesNotProve: g.notProve, failedAndKept: g.failed || undefined, whatThisCheckShows: 'that the receipt still answers and still holds the figure, that its code is public and that its CI passed. It does not re-run the measurement; the receipt page shows how to do that yourself.', source: source(F) };
+      return { id, claim: claimOf(g), verdict: claimVerdict(steps), checkedAt: new Date().toISOString(), steps: clean, doesNotProve: g.notProve, failedAndKept: g.failed || undefined, whatThisCheckShows: 'that the receipt still answers and still holds the figure, that its code is public and that its CI passed. It does not re-run the measurement; the receipt page shows how to do that yourself.', source: source(F) };
     },
   };
 }

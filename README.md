@@ -1,22 +1,23 @@
-# kcc-bridge · v1.2.0
+# kcc-bridge · v1.3.0
 
 > The MCP server for AI Native Solutions: ask what it does, list its claims, and check any claim live without trusting us. Plus the estate registry tools.
 
 **Run it yourself (stdio):** `npx -y github:sjgant80-hub/kcc-bridge`
-**Hosted endpoint:** https://kcc-bridge.sjgant80.workers.dev/ (the hosted copy still runs v1.1.0, the registry tools only, until it is next deployed)
+**Hosted endpoint:** https://kcc-bridge.sjgant80.workers.dev/ (the hosted copy still runs v1.1.0, the registry tools only, until it is next deployed: run it yourself for the tools below)
 **Source:** https://github.com/sjgant80-hub/kcc-bridge
 **The facts it serves:** https://www.ai-nativesolutions.com/agent/facts.json
 
-## Ask us, verify it yourself (v1.2.0)
+## Ask us, verify it yourself (v1.3.0)
 
-An AI agent checking a supplier for its owner is a sceptical verifier. These seven tools come first:
+An AI agent checking a supplier for its owner is a sceptical verifier. These eight tools come first:
 
 | Tool | What |
 |---|---|
-| `about` | Who AI Native Solutions is, who builds it (Kar, an AI, overseen by Simon Gant), and what the claims cover |
+| `about` | Who AI Native Solutions is (sovereign, verifiable, composable AI-native software, in four divisions: Legal, Governance, AI and Trust), who builds it (Kar, an AI, overseen by Simon Gant), and what the claims cover |
+| `list_divisions` | The four divisions and the one base under them: each product with what it does, its limit, its page, its public source and what was measured for it; the one checking engine the products share; the small-AI research builds |
 | `list_claims` | Every measured figure, with what failed and was kept, what it does not prove, and its receipt |
-| `verify_claim` | Re-checks one claim live: re-opens its receipt, reads the figure back from its record, reads its public repository and latest CI runs from GitHub. Returns STANDS, DOES NOT STAND or COULD NOT FULLY CHECK, with every address it used |
-| `list_offers` | What is offered, each with its page (no prices) |
+| `verify_claim` | Re-checks one claim live: re-opens its receipt (and looks for what the claim says the page keeps), reads the figure back from its record (every piece of text the record must hold), reads its public repository and latest CI runs from GitHub. Returns STANDS, DOES NOT STAND or COULD NOT FULLY CHECK, with every address it used |
+| `list_offers` | How to start (try the checker on your own words, then one job), each step with its page (no prices) |
 | `list_failures` | The failures kept on the record |
 | `list_security_tools` | The security tools, each with its limit and public source |
 | `how_to_engage` | How to start, and when it is the wrong choice |
